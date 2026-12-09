@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#D95D39" id="meta-theme-color" />
+  <title id="app-title">Tiffin Business Management</title>
+  <link rel="icon" href="default-logo.svg" id="app-favicon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+  <!-- Chart.js & QRCode.js via reliable CDN for Admin Dashboard charts & QR generation -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
+</head>
+<body>
+  <!-- Global Loading Overlay -->
+  <div id="global-loader" class="loader-overlay hidden" role="status" aria-live="polite">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <p id="loader-text">Syncing with server...</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+
+  <!-- Reusable Modal Shell -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button class="icon-btn" id="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Root Application Container -->
+  <div id="app-root">
+    <div class="boot-screen">
+      <img src="default-logo.svg" alt="Logo" class="boot-logo" />
+      <div class="spinner"></div>
+      <p>Connecting to Business Server...</p>
+    </div>
+  </div>
+
+  <!-- Modular Application Scripts -->
+  <script src="config.js"></script>
+  <script src="utils.js"></script>
+  <script src="api.js"></script>
+  <script src="customer.js"></script>
+  <script src="manager.js"></script>
+  <script src="chef.js"></script>
+  <script src="delivery.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
