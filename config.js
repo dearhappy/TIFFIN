@@ -4,7 +4,7 @@
  * Example: 'https://script.google.com/macros/s/AKfycbx.../exec'
  */
 window.APP_CONFIG = {
-  API_BASE_URL: 'https://script.google.com/macros/s/AKfycbxBLC3oKruxgTco9421eX6rG__zpE3cwd_Aqpx2FWaTudsG3uXdcAjurlgfI6b51I4ZRA/exec',
+  API_BASE_URL: 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE',
   POLL_INTERVAL_MS: 15000,
   APP_VERSION: '1.0.0',
   DEFAULT_CURRENCY: '₹',

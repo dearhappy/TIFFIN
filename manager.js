@@ -14,6 +14,8 @@ window.ManagerPanel = (function () {
     orders: [],
     deliveryStaff: [],
     feedback: [],
+    expenses: [],
+    expenseCategories: [],
     notifications: []
   };
 
@@ -32,6 +34,7 @@ window.ManagerPanel = (function () {
           </div>
           <nav class="sidebar-nav">
             <button class="nav-item ${state.tab === 'orders' ? 'active' : ''}" onclick="ManagerPanel.switchTab('orders')">📋 Order Management</button>
+            <button class="nav-item ${state.tab === 'expenses' ? 'active' : ''}" onclick="ManagerPanel.switchTab('expenses')">🧾 Kitchen Expenses</button>
             <button class="nav-item ${state.tab === 'feedback' ? 'active' : ''}" onclick="ManagerPanel.switchTab('feedback')">⭐ Customer Feedback</button>
             <button class="nav-item ${state.tab === 'notifications' ? 'active' : ''}" onclick="ManagerPanel.switchTab('notifications')">🔔 Notifications</button>
           </nav>
@@ -56,6 +59,7 @@ window.ManagerPanel = (function () {
 
       <nav class="mobile-bottom-nav">
         <button class="mobile-nav-btn ${state.tab === 'orders' ? 'active' : ''}" onclick="ManagerPanel.switchTab('orders')"><span>📋</span>Orders</button>
+        <button class="mobile-nav-btn ${state.tab === 'expenses' ? 'active' : ''}" onclick="ManagerPanel.switchTab('expenses')"><span>🧾</span>Expenses</button>
         <button class="mobile-nav-btn ${state.tab === 'feedback' ? 'active' : ''}" onclick="ManagerPanel.switchTab('feedback')"><span>⭐</span>Feedback</button>
         <button class="mobile-nav-btn ${state.tab === 'notifications' ? 'active' : ''}" onclick="ManagerPanel.switchTab('notifications')"><span>🔔</span>Alerts</button>
       </nav>
@@ -82,6 +86,10 @@ window.ManagerPanel = (function () {
       if (state.tab === 'feedback') {
         const fbRes = await API.call('managerGetFeedback', {}, { silent });
         state.feedback = fbRes.feedback || [];
+      } else if (state.tab === 'expenses') {
+        const expRes = await API.call('managerGetExpenses', {}, { silent });
+        state.expenses = expRes.expenses || [];
+        state.expenseCategories = expRes.categories || [];
       }
       renderTabContent();
     } catch (err) {
@@ -93,6 +101,7 @@ window.ManagerPanel = (function () {
     const el = document.getElementById('manager-content');
     if (!el) return;
     if (state.tab === 'orders') renderOrdersView(el);
+    else if (state.tab === 'expenses') renderExpensesView(el);
     else if (state.tab === 'feedback') renderFeedbackView(el);
     else renderNotificationsView(el);
   }
@@ -394,6 +403,137 @@ window.ManagerPanel = (function () {
     `;
   }
 
+
+  function renderExpensesView(el) {
+    const today = Utils.todayYMD();
+    const todayTotal = state.expenses
+      .filter((e) => String(e.expense_date).substring(0, 10) === today)
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const totalShown = state.expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+    el.innerHTML = `
+      <div class="kpi-grid mb-16">
+        <div class="kpi-card"><div class="kpi-label">Today's Kitchen Purchases</div><div class="kpi-value" style="color:var(--primary);">${Utils.currency(todayTotal)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Logged Purchases</div><div class="kpi-value">${Utils.currency(totalShown)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Entries Recorded</div><div class="kpi-value">${state.expenses.length}</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Kitchen Purchases & Daily Expenses (${state.expenses.length})</div>
+          <button class="btn btn-primary btn-sm" onclick="ManagerPanel.openExpenseModal()">+ Add Kitchen Purchase</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Item Purchased / Details</th>
+                <th>Vendor</th>
+                <th>Mode</th>
+                <th class="text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${!state.expenses.length
+                ? `<tr><td colspan="6" class="text-center text-muted">No kitchen expenses recorded yet. Click "+ Add Kitchen Purchase" to log items.</td></tr>`
+                : state.expenses.map((e) => `
+                  <tr>
+                    <td>${Utils.esc(e.expense_date)}</td>
+                    <td><span class="badge badge-pending">${Utils.esc(e.category)}</span></td>
+                    <td class="fw-600">${Utils.esc(e.description || '—')}</td>
+                    <td>${Utils.esc(e.vendor_name || '—')}</td>
+                    <td>${Utils.esc(e.payment_mode || 'Cash')}</td>
+                    <td class="text-right fw-700">${Utils.currency(e.amount)}</td>
+                  </tr>
+                `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function openExpenseModal() {
+    const defaultCats = [
+      'Vegetables & Groceries', 'Raw Materials', 'Milk & Dairy Products',
+      'Cooking Gas', 'Packaging Materials', 'Miscellaneous Expenses'
+    ];
+    const cats = state.expenseCategories.length
+      ? state.expenseCategories.map((c) => c.category_name)
+      : defaultCats;
+    const options = cats.map((name) => `<option value="${Utils.esc(name)}">${Utils.esc(name)}</option>`).join('');
+
+    Utils.openModal('Add Kitchen Purchase Expense', `
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Purchase Date *</label>
+          <input type="date" id="mgr-exp-date" class="form-control" value="${Utils.todayYMD()}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category *</label>
+          <select id="mgr-exp-cat" class="form-control">${options}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount *</label>
+          <input type="number" id="mgr-exp-amt" class="form-control" min="1" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Payment Mode</label>
+          <select id="mgr-exp-mode" class="form-control">
+            <option>Cash</option>
+            <option>UPI</option>
+            <option>Bank Transfer</option>
+            <option>Card</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Item Purchased & Quantity *</label>
+        <input type="text" id="mgr-exp-desc" class="form-control" placeholder="e.g. 10kg Tomatoes, 5kg Onions, 2L Oil" />
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Vendor / Shop Name</label>
+          <input type="text" id="mgr-exp-vendor" class="form-control" placeholder="e.g. Sabzi Mandi" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Bill / Ref No.</label>
+          <input type="text" id="mgr-exp-ref" class="form-control" placeholder="Optional" />
+        </div>
+      </div>
+    `, `
+      <button class="btn btn-outline" onclick="Utils.closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="ManagerPanel.saveExpense()">Save Purchase</button>
+    `);
+  }
+
+  async function saveExpense() {
+    const desc = (document.getElementById('mgr-exp-desc')?.value || '').trim();
+    const amt = document.getElementById('mgr-exp-amt')?.value;
+    if (!desc || !amt || Number(amt) <= 0) {
+      Utils.toast('Please enter item details and a valid amount.', 'warning');
+      return;
+    }
+    try {
+      const res = await API.call('managerAddExpense', {
+        expense_date: document.getElementById('mgr-exp-date').value,
+        category: document.getElementById('mgr-exp-cat').value,
+        amount: amt,
+        payment_mode: document.getElementById('mgr-exp-mode').value,
+        description: desc,
+        vendor_name: (document.getElementById('mgr-exp-vendor')?.value || '').trim(),
+        reference_no: (document.getElementById('mgr-exp-ref')?.value || '').trim()
+      });
+      Utils.closeModal();
+      Utils.toast(res.message, 'success');
+      await refresh(true);
+    } catch (err) {
+      Utils.toast(err.message, 'error');
+    }
+  }
+
   function renderNotificationsView(el) {
     el.innerHTML = `
       <div class="card">
@@ -415,6 +555,7 @@ window.ManagerPanel = (function () {
   return {
     render, switchTab, refresh, setFilter, quickStatus,
     openReasonModal, submitReason, openAssignModal, submitAssign,
-    openManageModal, saveManageModal, cancelFromModal, printReceipt
+    openManageModal, saveManageModal, cancelFromModal, printReceipt,
+    openExpenseModal, saveExpense
   };
 })();
