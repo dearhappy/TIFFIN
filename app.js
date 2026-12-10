@@ -247,7 +247,7 @@ window.App = (function () {
     }
 
     if (path === '#/admin') {
-      if (user.role !== 'ADMIN') { window.location.hash = roleHomeHash(user.role); return; }
+      if (!['ADMIN', 'MANAGER'].includes(user.role)) { window.location.hash = roleHomeHash(user.role); return; }
       AdminPanel.render(root);
     } else if (path === '#/manager') {
       if (!['MANAGER', 'ADMIN'].includes(user.role)) { window.location.hash = roleHomeHash(user.role); return; }

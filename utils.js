@@ -86,6 +86,30 @@ window.Utils = (function () {
     document.getElementById('modal-backdrop').classList.add('hidden');
   }
 
+  function downloadBlob(blob, filename, mimeType) {
+    // Native Android WebView bridge support
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = String(reader.result || '').split(',')[1] || '';
+        window.AndroidBridge.saveBase64File(base64, filename, mimeType || blob.type || 'application/octet-stream');
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 5000);
+  }
+
   function exportCSV(filename, headers, rows) {
     const escapeCell = (v) => {
       const s = String(v === null || v === undefined ? '' : v);
@@ -94,14 +118,9 @@ window.Utils = (function () {
     const lines = [headers.map(escapeCell).join(',')];
     rows.forEach((r) => lines.push(r.map(escapeCell).join(',')));
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename.endsWith('.csv') ? filename : filename + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    const outName = filename.endsWith('.csv') ? filename : filename + '.csv';
+    downloadBlob(blob, outName, 'text/csv');
+    toast('Downloaded ' + outName, 'success');
   }
 
   function fileToBase64(file, maxWidth = 480) {
@@ -155,6 +174,6 @@ window.Utils = (function () {
 
   return {
     esc, currency, formatDateTime, todayYMD, statusBadge,
-    toast, setLoading, openModal, closeModal, exportCSV, fileToBase64, printHtml
+    toast, setLoading, openModal, closeModal, downloadBlob, exportCSV, fileToBase64, printHtml
   };
 })();

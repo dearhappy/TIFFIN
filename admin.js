@@ -28,15 +28,15 @@ window.AdminPanel = (function () {
   };
 
   const NAV_ITEMS = [
-    { id: 'dashboard', icon: '📊', label: 'Business Dashboard' },
-    { id: 'finance', icon: '💰', label: 'Financial & P&L' },
-    { id: 'staff', icon: '👥', label: 'Staff & Salaries' },
-    { id: 'users', icon: '🔐', label: 'Users & Access' },
-    { id: 'controls', icon: '🎛️', label: 'Global Controls' },
-    { id: 'branding', icon: '🎨', label: 'Branding & Identity' },
-    { id: 'menu', icon: '🍱', label: 'Menu & Offers' },
-    { id: 'qr', icon: '📱', label: 'QR & Ordering Link' },
-    { id: 'reports', icon: '📑', label: 'Reports & Analytics' }
+    { id: 'dashboard', group: 'Daily Operations', icon: '📊', label: 'Business Overview' },
+    { id: 'finance', group: 'Money & Reports', icon: '💰', label: 'Income, Expenses & P&L' },
+    { id: 'reports', group: 'Money & Reports', icon: '📑', label: 'Reports & Downloads' },
+    { id: 'staff', group: 'Team & Menu', icon: '👥', label: 'Staff, Salary & Slips' },
+    { id: 'menu', group: 'Team & Menu', icon: '🍱', label: 'Menu & Offers' },
+    { id: 'branding', group: 'App Settings', icon: '🎨', label: 'Business Branding' },
+    { id: 'qr', group: 'App Settings', icon: '📱', label: 'QR & Ordering Link' },
+    { id: 'users', group: 'App Settings', icon: '🔐', label: 'Staff Logins & Access' },
+    { id: 'controls', group: 'App Settings', icon: '🎛️', label: 'Feature Toggles' }
   ];
 
   async function render(root) {
@@ -53,10 +53,16 @@ window.AdminPanel = (function () {
             </div>
           </div>
           <nav class="sidebar-nav">
-            ${NAV_ITEMS.map((item) => `
-              <button class="nav-item ${state.module === item.id ? 'active' : ''}" onclick="AdminPanel.switchModule('${item.id}')">
-                <span>${item.icon}</span> ${item.label}
-              </button>
+            <button class="nav-item" style="background:rgba(255,255,255,0.08);color:#FFF;margin-bottom:6px;" onclick="window.location.hash='#/manager'">
+              <span>📋</span> Live Orders &amp; Kitchen
+            </button>
+            ${['Daily Operations', 'Money & Reports', 'Team & Menu', 'App Settings'].map((grp) => `
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:#94A3B8;padding:10px 10px 4px;font-weight:700;">${grp}</div>
+              ${NAV_ITEMS.filter((i) => i.group === grp).map((item) => `
+                <button class="nav-item ${state.module === item.id ? 'active' : ''}" onclick="AdminPanel.switchModule('${item.id}')">
+                  <span>${item.icon}</span> ${item.label}
+                </button>
+              `).join('')}
             `).join('')}
             <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
               <a href="#/order" target="_blank" class="nav-item">🌐 Open Customer Store</a>
@@ -64,7 +70,7 @@ window.AdminPanel = (function () {
           </nav>
           <div style="padding:14px;border-top:1px solid rgba(255,255,255,0.08);">
             <div style="font-size:12px;color:#FFF;font-weight:600;">${Utils.esc(user.full_name)}</div>
-            <div style="font-size:11px;color:#94A3B8;margin-bottom:10px;">Master Administrator</div>
+            <div style="font-size:11px;color:#94A3B8;margin-bottom:10px;">${Utils.esc(user.role)} • Full ERP</div>
             <button class="btn btn-outline btn-sm btn-block" style="color:#FFF;border-color:rgba(255,255,255,0.2);" onclick="App.logout()">Sign Out</button>
           </div>
         </aside>
@@ -431,8 +437,11 @@ window.AdminPanel = (function () {
                     <td class="text-right fw-700 text-danger">${Utils.currency(s.pending_salary)}</td>
                     <td>${Utils.statusBadge(s.status)}</td>
                     <td>
-                      <button class="btn btn-outline btn-sm" onclick="AdminPanel.openStaffModal('${s.staff_id}')">Edit</button>
-                      <button class="btn btn-danger btn-sm" onclick="AdminPanel.deleteStaff('${s.staff_id}')">×</button>
+                      <div class="flex gap-8 flex-wrap">
+                        <button class="btn btn-primary btn-sm" onclick="AdminPanel.openSalarySlip('${s.staff_id}')">🧾 Salary Slip</button>
+                        <button class="btn btn-outline btn-sm" onclick="AdminPanel.openStaffModal('${s.staff_id}')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="AdminPanel.deleteStaff('${s.staff_id}')">×</button>
+                      </div>
                     </td>
                   </tr>
                 `).join('')}
@@ -584,6 +593,147 @@ window.AdminPanel = (function () {
   function exportSalaryCSV() {
     const rows = (state.staffData.staff || []).map((s) => [s.full_name, s.role, s.monthly_salary, s.paid_this_month, s.advance_this_month, s.pending_salary]);
     Utils.exportCSV(`salary_report_${state.salaryMonth}.csv`, ['Name', 'Role', 'Monthly Salary', 'Paid', 'Advance', 'Pending'], rows);
+  }
+
+  function getStaffAttendanceSummary(staffId, month) {
+    const logs = (state.staffData.attendance || []).filter((a) =>
+      String(a.staff_id) === String(staffId) && String(a.attendance_date || '').startsWith(month)
+    );
+    const counts = { Present: 0, 'Half Day': 0, Absent: 0, Leave: 0 };
+    logs.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
+    return counts;
+  }
+
+  function openSalarySlip(staffId) {
+    const s = (state.staffData.staff || []).find((x) => x.staff_id === staffId);
+    if (!s) return;
+    const b = window.AppState.branding || {};
+    const att = getStaffAttendanceSummary(staffId, state.salaryMonth);
+    const logoUrl = b.business_logo_url || 'default-logo.svg';
+    const totalPaid = (Number(s.paid_this_month) || 0) + (Number(s.advance_this_month) || 0);
+
+    Utils.openModal(`Salary Slip — ${s.full_name} (${state.salaryMonth})`, `
+      <div id="salary-slip-area" style="background:#FFF;padding:18px;border:1px solid var(--border);border-radius:10px;">
+        <div style="text-align:center;border-bottom:2px solid var(--border);padding-bottom:12px;margin-bottom:12px;">
+          <img src="${Utils.esc(logoUrl)}" alt="Logo" style="width:52px;height:52px;object-fit:contain;border-radius:10px;margin-bottom:6px;" onerror="this.src='default-logo.svg'" />
+          <h3 style="margin:0;color:${Utils.esc(b.primary_color || '#D95D39')};">${Utils.esc(b.business_name || 'Tiffin Business')}</h3>
+          <div style="font-size:12px;color:#64748B;">Monthly Salary Slip • ${Utils.esc(state.salaryMonth)}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#F8FAFC;padding:10px;border-radius:8px;margin-bottom:12px;">
+          <div><strong>Employee:</strong> ${Utils.esc(s.full_name)}</div>
+          <div><strong>Role:</strong> ${Utils.esc(s.role)}</div>
+          <div><strong>Mobile:</strong> ${Utils.esc(s.mobile || '—')}</div>
+          <div><strong>Joining Date:</strong> ${Utils.esc(s.joining_date || '—')}</div>
+          <div style="grid-column:1/-1;"><strong>Attendance (${Utils.esc(state.salaryMonth)}):</strong> Present: ${att.Present} | Half Day: ${att['Half Day']} | Absent: ${att.Absent} | Leave: ${att.Leave}</div>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Earnings / Deductions</th><th class="text-right">Amount</th></tr></thead>
+          <tbody>
+            <tr><td>Monthly Base Salary</td><td class="text-right fw-600">${Utils.currency(s.monthly_salary)}</td></tr>
+            <tr><td>Less: Salary Advance Paid</td><td class="text-right text-warning">−${Utils.currency(s.advance_this_month)}</td></tr>
+            <tr><td>Less: Salary Payments Made</td><td class="text-right text-success">−${Utils.currency(s.paid_this_month)}</td></tr>
+            <tr style="background:#F8FAFC;"><td class="fw-700">Total Disbursed This Month</td><td class="text-right fw-700">${Utils.currency(totalPaid)}</td></tr>
+            <tr style="background:var(--primary-soft);"><td class="fw-700">Balance Pending Salary</td><td class="text-right fw-700 text-danger">${Utils.currency(s.pending_salary)}</td></tr>
+          </tbody>
+        </table>
+        <div class="flex-between mt-16" style="padding-top:20px;font-size:11px;color:#64748B;">
+          <span>Employee Signature: ____________</span>
+          <span>Authorized Signatory: ____________</span>
+        </div>
+      </div>
+    `, `
+      <button class="btn btn-outline" onclick="Utils.closeModal()">← Back</button>
+      <button class="btn btn-primary" onclick="AdminPanel.downloadSalarySlipHD('${s.staff_id}')">⬇ Download HD Slip</button>
+      <button class="btn btn-secondary" onclick="Utils.printHtml('Salary Slip - ${Utils.esc(s.full_name)}', document.getElementById('salary-slip-area').outerHTML)">🖨 Print / PDF</button>
+    `);
+  }
+
+  async function downloadSalarySlipHD(staffId) {
+    const s = (state.staffData.staff || []).find((x) => x.staff_id === staffId);
+    if (!s) return;
+    const b = window.AppState.branding || {};
+    const att = getStaffAttendanceSummary(staffId, state.salaryMonth);
+    const totalPaid = (Number(s.paid_this_month) || 0) + (Number(s.advance_this_month) || 0);
+
+    Utils.setLoading(true, 'Generating HD Salary Slip...');
+    try {
+      const W = 1100, H = 920;
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+      const primary = b.primary_color || '#D95D39';
+      ctx.fillStyle = primary; ctx.fillRect(0, 0, W, 16);
+
+      const loadImg = (src) => new Promise((res) => {
+        const img = new Image(); img.crossOrigin = 'anonymous';
+        img.onload = () => res(img); img.onerror = () => res(null); img.src = src;
+      });
+      let logoImg = await loadImg(b.business_logo_url || 'default-logo.svg');
+      if (!logoImg) logoImg = await loadImg('default-logo.svg');
+
+      let y = 46;
+      if (logoImg) { ctx.drawImage(logoImg, (W - 90) / 2, y, 90, 90); y += 115; }
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 38px Inter, Arial, sans-serif'; ctx.fillStyle = primary;
+      ctx.fillText(b.business_name || 'Tiffin Business', W / 2, y); y += 36;
+      ctx.font = '600 22px Inter, Arial, sans-serif'; ctx.fillStyle = '#475569';
+      ctx.fillText(`MONTHLY SALARY SLIP — ${state.salaryMonth}`, W / 2, y); y += 44;
+
+      ctx.fillStyle = '#F8FAFC'; ctx.fillRect(60, y, W - 120, 150);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#0F172A'; ctx.font = '600 22px Inter, Arial, sans-serif';
+      ctx.fillText(`Employee: ${s.full_name}`, 84, y + 40);
+      ctx.fillText(`Mobile: ${s.mobile || '—'}`, 84, y + 82);
+      ctx.fillText(`Attendance: Present ${att.Present} | Half ${att['Half Day']} | Absent ${att.Absent} | Leave ${att.Leave}`, 84, y + 124);
+      ctx.textAlign = 'right';
+      ctx.fillText(`Role: ${s.role}`, W - 84, y + 40);
+      ctx.fillText(`Joined: ${s.joining_date || '—'}`, W - 84, y + 82);
+      y += 190;
+
+      const rows = [
+        ['Monthly Base Salary', Utils.currency(s.monthly_salary), '#0F172A', false],
+        ['Less: Advance Paid', '-' + Utils.currency(s.advance_this_month), '#D97706', false],
+        ['Less: Salary Paid', '-' + Utils.currency(s.paid_this_month), '#16A34A', false],
+        ['Total Disbursed This Month', Utils.currency(totalPaid), '#0F172A', true],
+        ['Pending Balance', Utils.currency(s.pending_salary), '#DC2626', true]
+      ];
+      rows.forEach(([lbl, val, col, bold]) => {
+        ctx.fillStyle = bold ? '#F1F5F9' : '#FFFFFF';
+        ctx.fillRect(60, y - 28, W - 120, 50);
+        ctx.strokeStyle = '#E2E8F0'; ctx.strokeRect(60, y - 28, W - 120, 50);
+        ctx.font = (bold ? 'bold 24px' : '400 22px') + ' Inter, Arial, sans-serif';
+        ctx.fillStyle = col;
+        ctx.textAlign = 'left'; ctx.fillText(lbl, 84, y + 4);
+        ctx.textAlign = 'right'; ctx.fillText(val, W - 84, y + 4);
+        y += 54;
+      });
+
+      y += 70;
+      ctx.font = '500 20px Inter, Arial, sans-serif'; ctx.fillStyle = '#64748B';
+      ctx.textAlign = 'left'; ctx.fillText('Employee Signature: ___________________', 80, y);
+      ctx.textAlign = 'right'; ctx.fillText('Authorized Signatory: ___________________', W - 80, y);
+
+      const filename = `Salary_Slip_${s.full_name.replace(/\s+/g, '_')}_${state.salaryMonth}.png`;
+      const dataUrl = canvas.toDataURL('image/png');
+      await new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) Utils.downloadBlob(blob, filename, 'image/png');
+          resolve();
+        }, 'image/png');
+      });
+
+      Utils.openModal(`HD Salary Slip Ready — ${s.full_name}`, `
+        <div class="text-center">
+          <p class="text-muted mb-12" style="font-size:12px;">If download didn't start automatically, press &amp; hold (or right-click) the image to save.</p>
+          <img src="${dataUrl}" alt="Salary Slip" style="max-width:100%;border:1px solid var(--border);border-radius:8px;" />
+        </div>
+      `, `
+        <button class="btn btn-outline" onclick="AdminPanel.openSalarySlip('${s.staff_id}')">← Back</button>
+        <button class="btn btn-primary" onclick="Utils.closeModal()">Done</button>
+      `);
+    } finally {
+      Utils.setLoading(false);
+    }
   }
 
   /* ==================== D. USER & ACCESS MANAGEMENT ==================== */
@@ -1084,9 +1234,14 @@ window.AdminPanel = (function () {
           <input type="date" id="rpt-to" class="form-control" style="max-width:160px;" value="${Utils.esc(state.dateTo)}" />
           <button class="btn btn-primary btn-sm" onclick="AdminPanel.applyDateFilter()">Run Report</button>
         </div>
-        <div class="flex gap-8">
-          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportOrdersReportCSV()">⬇ Export Orders CSV</button>
-          <button class="btn btn-outline btn-sm" onclick="window.print()">🖨 Print / PDF</button>
+        <div class="flex gap-8 flex-wrap">
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportOrdersReportCSV, exportReportExpensesCSV, exportReportSalariesCSV, exportReportPnLCSV, exportReportFoodCSV, exportReportFeedbackCSV()">⬇ Orders CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportReportExpensesCSV()">⬇ Expenses CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportReportSalariesCSV()">⬇ Salary Report CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportReportPnLCSV()">⬇ P&amp;L CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportReportFoodCSV()">⬇ Food Sales CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="AdminPanel.exportReportFeedbackCSV()">⬇ Feedback CSV</button>
+          <button class="btn btn-primary btn-sm" onclick="window.print()">🖨 Print / Save PDF</button>
         </div>
       </div>
 
@@ -1155,10 +1310,57 @@ window.AdminPanel = (function () {
     Utils.exportCSV(`orders_report_${Utils.todayYMD()}.csv`, ['Date', 'Order ID', 'Meal', 'Customer', 'Mobile', 'Status', 'Payment Mode', 'Payment Status', 'Grand Total'], rows);
   }
 
+
+  function exportReportExpensesCSV() {
+    const rows = ((state.reportsData && state.reportsData.expenses) || []).map((e) => [
+      e.expense_date, e.category, e.description, e.vendor_name, e.payment_mode, e.amount
+    ]);
+    Utils.exportCSV(`expenses_report_${Utils.todayYMD()}.csv`, ['Date', 'Category', 'Item / Description', 'Vendor', 'Payment Mode', 'Amount'], rows);
+  }
+
+  function exportReportSalariesCSV() {
+    const rows = ((state.reportsData && state.reportsData.salaries) || []).map((s) => [
+      s.payment_date, s.staff_name, s.salary_month, s.record_type, s.payment_mode, s.amount, s.notes
+    ]);
+    Utils.exportCSV(`salary_payouts_${Utils.todayYMD()}.csv`, ['Date', 'Staff Name', 'Salary Month', 'Type', 'Mode', 'Amount', 'Notes'], rows);
+  }
+
+  function exportReportPnLCSV() {
+    const f = (state.reportsData && state.reportsData.finance) || {};
+    const rows = [
+      ['Total Revenue', f.total_revenue || 0],
+      ['Total Discounts', f.total_discounts || 0],
+      ['Total Refunds', f.total_refunds || 0],
+      ['Net Revenue', f.net_revenue || 0],
+      ['Food & Raw Material Expenses', f.food_raw_expenses || 0],
+      ['Delivery Expenses', f.delivery_expenses || 0],
+      ['Gross Profit', f.gross_profit || 0],
+      ['Staff Salary Expenses', f.staff_salary_expenses || 0],
+      ['Other Operating Expenses', f.other_expenses || 0],
+      ['Total Expenses', f.total_expenses || 0],
+      ['Net Profit', f.net_profit || 0],
+      ['Total Collections', f.total_collections || 0],
+      ['Outstanding Payments', f.outstanding_payments || 0]
+    ];
+    Utils.exportCSV(`profit_loss_${Utils.todayYMD()}.csv`, ['Metric', 'Amount'], rows);
+  }
+
+  function exportReportFoodCSV() {
+    const rows = ((state.reportsData && state.reportsData.food_sales) || []).map((f) => [f.food_name, f.meal_type, f.qty, f.revenue]);
+    Utils.exportCSV(`food_sales_${Utils.todayYMD()}.csv`, ['Food Item', 'Meal Type', 'Qty Sold', 'Revenue'], rows);
+  }
+
+  function exportReportFeedbackCSV() {
+    const rows = ((state.reportsData && state.reportsData.feedback) || []).map((f) => [
+      f.created_at, f.order_id, f.customer_name, f.overall_rating, f.food_quality_rating, f.packaging_rating, f.delivery_rating, f.comments
+    ]);
+    Utils.exportCSV(`customer_feedback_${Utils.todayYMD()}.csv`, ['Date', 'Order ID', 'Customer', 'Overall', 'Food', 'Packaging', 'Delivery', 'Comments'], rows);
+  }
+
   return {
     render, switchModule, openMobileMenu, loadModule,
     applyDateFilter, openExpenseModal, saveExpense, deleteExpense, markPayment, exportFinanceCSV,
-    changeSalaryMonth, openStaffModal, saveStaff, deleteStaff, openSalaryModal, saveSalary, openAttendanceModal, saveAttendance, exportSalaryCSV,
+    changeSalaryMonth, openStaffModal, saveStaff, deleteStaff, openSalaryModal, saveSalary, openAttendanceModal, saveAttendance, exportSalaryCSV, openSalarySlip, downloadSalarySlipHD,
     openUserModal, saveUser, openResetPwdModal, resetPassword, toggleUser,
     saveControls, uploadLogoFile, saveBranding,
     openFoodModal, saveFood, deleteFood, openDiscountModal, saveDiscount, deleteDiscount,

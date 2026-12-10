@@ -41,6 +41,9 @@ window.ManagerPanel = (function () {
             <button class="nav-item ${state.tab === 'pnl' ? 'active' : ''}" onclick="ManagerPanel.switchTab('pnl')">📊 Profit & Loss</button>
             <button class="nav-item ${state.tab === 'feedback' ? 'active' : ''}" onclick="ManagerPanel.switchTab('feedback')">⭐ Customer Feedback</button>
             <button class="nav-item ${state.tab === 'notifications' ? 'active' : ''}" onclick="ManagerPanel.switchTab('notifications')">🔔 Notifications</button>
+            <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+              <button class="nav-item" onclick="window.location.hash='#/admin'">⚙️ Full Business ERP</button>
+            </div>
           </nav>
           <div style="padding:14px;border-top:1px solid rgba(255,255,255,0.08);">
             <div style="font-size:12px;color:#FFF;font-weight:600;">${Utils.esc(user.full_name)}</div>
@@ -53,6 +56,7 @@ window.ManagerPanel = (function () {
           <header class="erp-topbar">
             <div class="fw-700" style="font-size:16px;">Hotel Manager Operations</div>
             <div class="flex gap-8">
+              <button class="btn btn-outline btn-sm" onclick="window.location.hash='#/admin'">⚙️ Full ERP</button>
               <button class="btn btn-outline btn-sm" onclick="ManagerPanel.refresh(false)">↻ Refresh</button>
               <button class="btn btn-danger btn-sm" onclick="App.logout()">Logout</button>
             </div>
@@ -592,14 +596,26 @@ window.ManagerPanel = (function () {
       y += 28;
       drawCentered(b.invoice_footer_text || 'Thank you for ordering with us!', '500 20px Inter, Arial, sans-serif', '#64748B', 30);
 
+      const filename = `Receipt_${o.order_id}.png`;
       const dataUrl = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = `Receipt_${o.order_id}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      Utils.toast('HD Receipt downloaded!', 'success');
+      await new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) Utils.downloadBlob(blob, filename, 'image/png');
+          resolve();
+        }, 'image/png');
+      });
+
+      // Also display preview image so user can long-press/save on any mobile browser
+      Utils.openModal(`HD Receipt Ready — ${o.order_id}`, `
+        <div class="text-center">
+          <p class="text-muted mb-12" style="font-size:12px;">If the download didn't start automatically, press &amp; hold (or right-click) the image below to save it.</p>
+          <img src="${dataUrl}" alt="HD Receipt" style="max-width:100%;border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-sm);" />
+        </div>
+      `, `
+        <button class="btn btn-outline" onclick="ManagerPanel.printReceipt('${o.order_id}')">← Back to Receipt</button>
+        <button class="btn btn-primary" onclick="Utils.closeModal()">Done</button>
+      `);
+      Utils.toast('HD Receipt ready!', 'success');
     } catch (err) {
       Utils.toast('Could not generate HD image: ' + err.message, 'error');
     } finally {
