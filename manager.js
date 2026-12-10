@@ -16,6 +16,9 @@ window.ManagerPanel = (function () {
     feedback: [],
     expenses: [],
     expenseCategories: [],
+    pnlData: null,
+    pnlFrom: '',
+    pnlTo: '',
     notifications: []
   };
 
@@ -35,6 +38,7 @@ window.ManagerPanel = (function () {
           <nav class="sidebar-nav">
             <button class="nav-item ${state.tab === 'orders' ? 'active' : ''}" onclick="ManagerPanel.switchTab('orders')">📋 Order Management</button>
             <button class="nav-item ${state.tab === 'expenses' ? 'active' : ''}" onclick="ManagerPanel.switchTab('expenses')">🧾 Kitchen Expenses</button>
+            <button class="nav-item ${state.tab === 'pnl' ? 'active' : ''}" onclick="ManagerPanel.switchTab('pnl')">📊 Profit & Loss</button>
             <button class="nav-item ${state.tab === 'feedback' ? 'active' : ''}" onclick="ManagerPanel.switchTab('feedback')">⭐ Customer Feedback</button>
             <button class="nav-item ${state.tab === 'notifications' ? 'active' : ''}" onclick="ManagerPanel.switchTab('notifications')">🔔 Notifications</button>
           </nav>
@@ -60,6 +64,7 @@ window.ManagerPanel = (function () {
       <nav class="mobile-bottom-nav">
         <button class="mobile-nav-btn ${state.tab === 'orders' ? 'active' : ''}" onclick="ManagerPanel.switchTab('orders')"><span>📋</span>Orders</button>
         <button class="mobile-nav-btn ${state.tab === 'expenses' ? 'active' : ''}" onclick="ManagerPanel.switchTab('expenses')"><span>🧾</span>Expenses</button>
+        <button class="mobile-nav-btn ${state.tab === 'pnl' ? 'active' : ''}" onclick="ManagerPanel.switchTab('pnl')"><span>📊</span>P&amp;L</button>
         <button class="mobile-nav-btn ${state.tab === 'feedback' ? 'active' : ''}" onclick="ManagerPanel.switchTab('feedback')"><span>⭐</span>Feedback</button>
         <button class="mobile-nav-btn ${state.tab === 'notifications' ? 'active' : ''}" onclick="ManagerPanel.switchTab('notifications')"><span>🔔</span>Alerts</button>
       </nav>
@@ -87,6 +92,11 @@ window.ManagerPanel = (function () {
         const expRes = await API.call('managerGetExpenses', {}, { silent });
         state.expenses = expRes.expenses || [];
         state.expenseCategories = expRes.categories || [];
+      } else if (state.tab === 'pnl') {
+        state.pnlData = await API.call('managerGetProfitLoss', {
+          date_from: state.pnlFrom,
+          date_to: state.pnlTo
+        }, { silent });
       }
       renderTabContent();
     } catch (err) {
@@ -99,6 +109,7 @@ window.ManagerPanel = (function () {
     if (!el) return;
     if (state.tab === 'orders') renderOrdersView(el);
     else if (state.tab === 'expenses') renderExpensesView(el);
+    else if (state.tab === 'pnl') renderPnLView(el);
     else if (state.tab === 'feedback') renderFeedbackView(el);
     else renderNotificationsView(el);
   }
@@ -753,6 +764,88 @@ window.ManagerPanel = (function () {
     }
   }
 
+
+  function renderPnLView(el) {
+    if (!state.pnlData) {
+      el.innerHTML = '<div class="card text-muted">Loading Profit &amp; Loss summary...</div>';
+      return;
+    }
+    const s = state.pnlData.summary;
+    const p = state.pnlData.periods;
+    const cats = Object.entries(s.expense_by_category || {}).sort((a, b) => b[1] - a[1]);
+
+    el.innerHTML = `
+      <div class="card mb-16 flex-between flex-wrap">
+        <div class="flex gap-8 flex-wrap" style="align-items:center;">
+          <input type="date" id="mgr-pnl-from" class="form-control" style="max-width:160px;" value="${Utils.esc(state.pnlFrom)}" />
+          <span>to</span>
+          <input type="date" id="mgr-pnl-to" class="form-control" style="max-width:160px;" value="${Utils.esc(state.pnlTo)}" />
+          <button class="btn btn-primary btn-sm" onclick="ManagerPanel.applyPnLFilter()">Apply</button>
+          <button class="btn btn-outline btn-sm" onclick="ManagerPanel.clearPnLFilter()">All Time</button>
+        </div>
+        <div class="text-muted" style="font-size:12px;">Live sync with Orders, Payments &amp; Kitchen Expenses</div>
+      </div>
+
+      <div class="kpi-grid mb-16">
+        <div class="kpi-card"><div class="kpi-label">Net Revenue</div><div class="kpi-value" style="color:var(--primary);">${Utils.currency(s.net_revenue)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Expenses</div><div class="kpi-value text-danger">${Utils.currency(s.total_expenses)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Gross Profit</div><div class="kpi-value ${s.gross_profit >= 0 ? 'text-success' : 'text-danger'}">${Utils.currency(s.gross_profit)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Net Profit</div><div class="kpi-value ${s.net_profit >= 0 ? 'text-success' : 'text-danger'}">${Utils.currency(s.net_profit)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Today's Profit</div><div class="kpi-value ${p.daily.net_profit >= 0 ? 'text-success' : 'text-danger'}">${Utils.currency(p.daily.net_profit)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">This Month's Profit</div><div class="kpi-value ${p.monthly.net_profit >= 0 ? 'text-success' : 'text-danger'}">${Utils.currency(p.monthly.net_profit)}</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Profit &amp; Loss Statement</div></div>
+          <table class="data-table">
+            <tbody>
+              <tr><td>Gross Order &amp; Delivery Revenue</td><td class="text-right fw-600">${Utils.currency(s.total_revenue)}</td></tr>
+              <tr><td>Less: Discounts</td><td class="text-right text-danger">−${Utils.currency(s.total_discounts)}</td></tr>
+              <tr><td>Less: Refunds</td><td class="text-right text-danger">−${Utils.currency(s.total_refunds)}</td></tr>
+              <tr style="background:var(--surface-alt);"><td class="fw-700">Net Revenue</td><td class="text-right fw-700">${Utils.currency(s.net_revenue)}</td></tr>
+              <tr><td>Food, Raw Material &amp; Packaging Costs</td><td class="text-right text-danger">−${Utils.currency(s.food_raw_expenses)}</td></tr>
+              <tr><td>Delivery Fuel &amp; Maintenance</td><td class="text-right text-danger">−${Utils.currency(s.delivery_expenses)}</td></tr>
+              <tr style="background:var(--surface-alt);"><td class="fw-700">Gross Profit</td><td class="text-right fw-700">${Utils.currency(s.gross_profit)}</td></tr>
+              <tr><td>Staff Salary Expenses</td><td class="text-right text-danger">−${Utils.currency(s.staff_salary_expenses)}</td></tr>
+              <tr><td>Other Operating Expenses</td><td class="text-right text-danger">−${Utils.currency(s.other_expenses)}</td></tr>
+              <tr style="background:var(--primary-soft);"><td class="fw-700" style="font-size:15px;">Net Profit</td><td class="text-right fw-700 ${s.net_profit >= 0 ? 'text-success' : 'text-danger'}" style="font-size:15px;">${Utils.currency(s.net_profit)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Expenses Breakdown by Category</div></div>
+          <table class="data-table">
+            <thead><tr><th>Expense Category</th><th class="text-right">Total Spent</th></tr></thead>
+            <tbody>
+              ${!cats.length
+                ? `<tr><td colspan="2" class="text-center text-muted">No expenses recorded in this period.</td></tr>`
+                : cats.map(([cat, amt]) => `
+                  <tr>
+                    <td class="fw-600">${Utils.esc(cat)}</td>
+                    <td class="text-right fw-700 text-danger">${Utils.currency(amt)}</td>
+                  </tr>
+                `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function applyPnLFilter() {
+    state.pnlFrom = document.getElementById('mgr-pnl-from')?.value || '';
+    state.pnlTo = document.getElementById('mgr-pnl-to')?.value || '';
+    refresh(false);
+  }
+
+  function clearPnLFilter() {
+    state.pnlFrom = '';
+    state.pnlTo = '';
+    refresh(false);
+  }
+
   function renderNotificationsView(el) {
     el.innerHTML = `
       <div class="card">
@@ -775,6 +868,6 @@ window.ManagerPanel = (function () {
     render, switchTab, refresh, setFilter, quickStatus,
     openReasonModal, submitReason, openAssignModal, submitAssign,
     openManageModal, saveManageModal, cancelFromModal, printReceipt,
-    openExpenseModal, saveExpense, printReceiptArea, downloadReceiptHD
+    openExpenseModal, saveExpense, printReceiptArea, downloadReceiptHD, applyPnLFilter, clearPnLFilter
   };
 })();
