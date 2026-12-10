@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.TiffinBusinessApp" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorPrimaryVariant">@color/brand_secondary</item>
+        <item name="android:statusBarColor">@color/brand_secondary</item>
+    </style>
+
+    <style name="Theme.TiffinBusinessApp.Splash" parent="Theme.TiffinBusinessApp">
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
