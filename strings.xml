@@ -1,5 +1,5 @@
 <resources>
     <!-- Update app_name and web_app_url with your Vercel deployment URL -->
     <string name="app_name">FreshBite Tiffin</string>
-    <string name="web_app_url">https://YOUR-VERCEL-PROJECT.vercel.app/#/order</string>
+    <string name="web_app_url">https://dearhappy.github.io/TIFFIN/#/order</string>
 </resources>
