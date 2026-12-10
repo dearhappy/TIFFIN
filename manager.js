@@ -226,86 +226,272 @@ window.ManagerPanel = (function () {
     const o = state.orders.find((x) => x.order_id === orderId);
     const b = window.AppState.branding || {};
     if (!o) return;
-    Utils.setLoading(true, 'Generating HD Receipt...');
+    Utils.setLoading(true, 'Generating Thermal Receipt...');
     try {
       const items = o.items || [];
-      const W = 1100, H = 780 + items.length * 44;
-      const canvas = document.createElement('canvas');
-      canvas.width = W; canvas.height = H;
-      const ctx = canvas.getContext('2d');
-      const primary = b.primary_color || '#D95D39';
+      const W = 580;
+      const PAD = 32;
+      const CONTENT_W = W - PAD * 2;
 
-      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = primary; ctx.fillRect(0, 0, W, 16);
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width = W;
+      tmpCanvas.height = 100;
+      const mctx = tmpCanvas.getContext('2d');
+
+      const wrapText = (ctx, text, maxW) => {
+        const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const lines = [];
+        let line = words[0];
+        for (let i = 1; i < words.length; i++) {
+          const test = line + ' ' + words[i];
+          if (ctx.measureText(test).width <= maxW) {
+            line = test;
+          } else {
+            lines.push(line);
+            line = words[i];
+          }
+        }
+        lines.push(line);
+        return lines;
+      };
 
       const loadImg = (src) => new Promise((res) => {
-        const img = new Image(); img.crossOrigin = 'anonymous';
-        img.onload = () => res(img); img.onerror = () => res(null); img.src = src;
+        if (!src) { res(null); return; }
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => res(img);
+        img.onerror = () => res(null);
+        img.src = src;
       });
-      let logoImg = await loadImg(b.business_logo_url || 'default-logo.svg');
+
+      const customLogo = Utils.normalizeImgUrl(b.business_logo_url);
+      let logoImg = customLogo ? await loadImg(customLogo) : null;
       if (!logoImg) logoImg = await loadImg('default-logo.svg');
 
-      let y = 46;
-      if (logoImg) { ctx.drawImage(logoImg, (W - 96) / 2, y, 96, 96); y += 118; }
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 38px Inter, Arial, sans-serif'; ctx.fillStyle = primary;
-      ctx.fillText(b.business_name || 'Tiffin Service', W / 2, y); y += 34;
-      if (b.business_tagline) { ctx.font = '500 20px Inter, Arial, sans-serif'; ctx.fillStyle = '#475569'; ctx.fillText(b.business_tagline, W / 2, y); y += 28; }
-      const info = [b.business_address, b.contact_number ? 'Ph: ' + b.contact_number : ''].filter(Boolean).join(' • ');
-      if (info) { ctx.font = '400 18px Inter, Arial, sans-serif'; ctx.fillStyle = '#64748B'; ctx.fillText(info, W / 2, y); y += 28; }
+      // Prepare wrapped text blocks to compute exact dynamic height (zero overlap)
+      mctx.font = 'bold 26px "Courier New", Courier, monospace';
+      const titleLines = wrapText(mctx, (b.business_name || 'TIFFIN SERVICE').toUpperCase(), CONTENT_W);
 
-      y += 12;
-      ctx.fillStyle = '#F8FAFC'; ctx.fillRect(50, y, W - 100, 150);
-      ctx.textAlign = 'left'; ctx.fillStyle = '#0F172A'; ctx.font = '600 22px Inter, Arial, sans-serif';
-      ctx.fillText(`Order: ${o.order_id}`, 72, y + 36);
-      ctx.fillText(`Customer: ${o.customer_name} (${o.customer_mobile})`, 72, y + 76);
-      ctx.fillText(`Address: ${String(o.delivery_address || '').substring(0, 62)}`, 72, y + 116);
-      ctx.textAlign = 'right';
-      ctx.fillText(`${o.order_date} • ${o.meal_type}`, W - 72, y + 36);
-      y += 186;
+      mctx.font = '15px "Courier New", Courier, monospace';
+      const taglineLines = b.business_tagline ? wrapText(mctx, b.business_tagline, CONTENT_W) : [];
+      const addrLines = b.business_address ? wrapText(mctx, b.business_address, CONTENT_W) : [];
+      const phoneLine = b.contact_number ? 'Ph: ' + b.contact_number : '';
 
-      ctx.fillStyle = '#F1F5F9'; ctx.fillRect(50, y - 24, W - 100, 42);
-      ctx.fillStyle = '#1E293B'; ctx.font = 'bold 20px Inter, Arial, sans-serif';
-      ctx.textAlign = 'left'; ctx.fillText('Item', 72, y + 4);
-      ctx.textAlign = 'right'; ctx.fillText('Qty', 720, y + 4); ctx.fillText('Rate', 870, y + 4); ctx.fillText('Total', W - 72, y + 4);
-      y += 42;
+      const metaRows = [
+        ['Receipt No', String(o.order_id || '')],
+        ['Date', String(o.order_date || '')],
+        ['Meal', String(o.meal_type || '') + (o.delivery_slot ? ' (' + o.delivery_slot + ')' : '')],
+        ['Customer', String(o.customer_name || '')],
+        ['Mobile', String(o.customer_mobile || '')]
+      ];
+      if (o.delivery_address) metaRows.push(['Address', String(o.delivery_address)]);
+      if (o.special_instructions) metaRows.push(['Note', String(o.special_instructions)]);
 
-      ctx.font = '400 21px Inter, Arial, sans-serif';
-      items.forEach((it) => {
-        ctx.fillStyle = '#0F172A';
-        ctx.textAlign = 'left'; ctx.fillText(String(it.food_name).substring(0, 36), 72, y);
-        ctx.textAlign = 'right'; ctx.fillText(String(it.quantity), 720, y);
-        ctx.fillText(Utils.currency(it.unit_price), 870, y);
-        ctx.font = 'bold 21px Inter, Arial, sans-serif';
-        ctx.fillText(Utils.currency(it.line_total), W - 72, y);
-        ctx.font = '400 21px Inter, Arial, sans-serif';
-        y += 44;
+      mctx.font = '15px "Courier New", Courier, monospace';
+      const wrappedMeta = metaRows.map(([k, v]) => {
+        const label = k + ': ';
+        const lw = mctx.measureText(label).width;
+        const lines = wrapText(mctx, v, CONTENT_W - lw);
+        return { label, lw, lines: lines.length ? lines : ['—'] };
       });
 
-      y += 16;
-      ctx.strokeStyle = '#CBD5E1'; ctx.beginPath(); ctx.moveTo(50, y); ctx.lineTo(W - 50, y); ctx.stroke(); y += 38;
-      ctx.font = '400 22px Inter, Arial, sans-serif'; ctx.fillStyle = '#0F172A';
-      ctx.textAlign = 'left'; ctx.fillText('Subtotal', 72, y); ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.subtotal), W - 72, y); y += 34;
-      ctx.textAlign = 'left'; ctx.fillText('Delivery', 72, y); ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.delivery_charge), W - 72, y); y += 40;
-      ctx.font = 'bold 28px Inter, Arial, sans-serif'; ctx.fillStyle = primary;
-      ctx.textAlign = 'left'; ctx.fillText(`GRAND TOTAL (${o.payment_method})`, 72, y);
-      ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.grand_total), W - 72, y); y += 54;
+      const ITEM_MAX_W = 245;
+      mctx.font = 'bold 15px "Courier New", Courier, monospace';
+      const wrappedItems = items.map((it) => ({
+        lines: wrapText(mctx, it.food_name || 'Item', ITEM_MAX_W),
+        qty: String(it.quantity || 1),
+        rate: Utils.currency(it.unit_price),
+        total: Utils.currency(it.line_total)
+      }));
 
-      ctx.textAlign = 'center'; ctx.font = '500 18px Inter, Arial, sans-serif'; ctx.fillStyle = '#64748B';
-      ctx.fillText(b.invoice_footer || 'Thank you for ordering with us!', W / 2, y);
+      mctx.font = '14px "Courier New", Courier, monospace';
+      const footerLines = wrapText(mctx, b.invoice_footer || 'Thank you for ordering with us!', CONTENT_W);
+
+      // Compute exact total height
+      let H = 36;
+      if (logoImg) H += 94;
+      H += titleLines.length * 30 + 6;
+      H += taglineLines.length * 20;
+      H += addrLines.length * 20;
+      if (phoneLine) H += 20;
+      H += 26; // divider + RECEIPT heading
+      H += 28; // dashed divider
+      wrappedMeta.forEach((m) => { H += m.lines.length * 22; });
+      H += 26; // dashed divider
+      H += 26; // item header
+      H += 14; // thin line
+      wrappedItems.forEach((it) => { H += Math.max(1, it.lines.length) * 22 + 6; });
+      H += 22; // dashed divider
+      H += 26; // subtotal
+      H += 26; // delivery
+      H += 18; // double line
+      H += 34; // grand total
+      H += 26; // payment status
+      H += 24; // dashed divider
+      H += footerLines.length * 20 + 44; // footer + bottom margin
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // Thermal paper background
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      const drawDash = (yPos) => {
+        ctx.save();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(PAD, yPos);
+        ctx.lineTo(W - PAD, yPos);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      let y = 32;
+      if (logoImg) {
+        ctx.drawImage(logoImg, (W - 76) / 2, y, 76, 76);
+        y += 94;
+      }
+
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 26px "Courier New", Courier, monospace';
+      titleLines.forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 30; });
+      y += 4;
+
+      ctx.font = '15px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#1E293B';
+      taglineLines.forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 20; });
+      addrLines.forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 20; });
+      if (phoneLine) { ctx.fillText(phoneLine, W / 2, y); y += 20; }
+
+      y += 10;
+      drawDash(y); y += 24;
+      ctx.font = 'bold 17px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('*** ORDER RECEIPT ***', W / 2, y);
+      y += 14;
+      drawDash(y); y += 24;
+
+      // Stacked metadata (never collides)
+      ctx.textAlign = 'left';
+      ctx.font = '15px "Courier New", Courier, monospace';
+      wrappedMeta.forEach((m) => {
+        ctx.fillStyle = '#334155';
+        ctx.fillText(m.label, PAD, y);
+        ctx.fillStyle = '#000000';
+        m.lines.forEach((ln, idx) => {
+          ctx.fillText(ln, PAD + m.lw, y + idx * 22);
+        });
+        y += m.lines.length * 22;
+      });
+
+      y += 6;
+      drawDash(y); y += 22;
+
+      // Item table header
+      const X_QTY = 335;
+      const X_RATE = 435;
+      const X_AMT = W - PAD;
+      ctx.font = 'bold 15px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'left'; ctx.fillText('ITEM', PAD, y);
+      ctx.textAlign = 'right'; ctx.fillText('QTY', X_QTY, y);
+      ctx.fillText('RATE', X_RATE, y);
+      ctx.fillText('AMT', X_AMT, y);
+      y += 10;
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+      y += 20;
+
+      // Item rows with wrapped names
+      wrappedItems.forEach((it) => {
+        ctx.font = '15px "Courier New", Courier, monospace';
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'left';
+        it.lines.forEach((ln, idx) => {
+          ctx.fillText(ln, PAD, y + idx * 22);
+        });
+        ctx.textAlign = 'right';
+        ctx.fillText(it.qty, X_QTY, y);
+        ctx.fillText(it.rate, X_RATE, y);
+        ctx.font = 'bold 15px "Courier New", Courier, monospace';
+        ctx.fillText(it.total, X_AMT, y);
+        y += Math.max(1, it.lines.length) * 22 + 6;
+      });
+
+      drawDash(y); y += 24;
+
+      // Totals
+      ctx.font = '16px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'left'; ctx.fillText('Subtotal', PAD, y);
+      ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.subtotal), X_AMT, y);
+      y += 26;
+
+      ctx.textAlign = 'left'; ctx.fillText('Delivery Charge', PAD, y);
+      ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.delivery_charge), X_AMT, y);
+      y += 14;
+
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+      y += 28;
+
+      ctx.font = 'bold 21px "Courier New", Courier, monospace';
+      ctx.textAlign = 'left'; ctx.fillText('GRAND TOTAL', PAD, y);
+      ctx.textAlign = 'right'; ctx.fillText(Utils.currency(o.grand_total), X_AMT, y);
+      y += 26;
+
+      ctx.font = '14px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#334155';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Payment: ${o.payment_method || 'COD'} (${o.payment_status || 'Pending'})`, PAD, y);
+      y += 16;
+
+      drawDash(y); y += 24;
+
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 14px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#000000';
+      footerLines.forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 20; });
+      y += 6;
+      ctx.font = '13px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#475569';
+      ctx.fillText('*** THANK YOU • VISIT AGAIN ***', W / 2, y);
 
       const filename = `Receipt_${o.order_id}.png`;
       const dataUrl = canvas.toDataURL('image/png');
-      await new Promise((resolve) => {
-        canvas.toBlob((blob) => { if (blob) Utils.downloadBlob(blob, filename, 'image/png'); resolve(); }, 'image/png');
-      });
+
+      // Direct AndroidBridge base64 save (reliable inside WebView APK)
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+        window.AndroidBridge.saveBase64File(dataUrl.split(',')[1], filename, 'image/png');
+      } else {
+        await new Promise((resolve) => {
+          canvas.toBlob((blob) => {
+            if (blob) Utils.downloadBlob(blob, filename, 'image/png');
+            resolve();
+          }, 'image/png');
+        });
+      }
 
       Utils.openModal(`Receipt — ${o.order_id}`, `
         <div class="text-center">
-          <p class="text-muted mb-12" style="font-size:12px;">Downloaded! If your device didn't save automatically, press &amp; hold the image to save.</p>
-          <img src="${dataUrl}" style="max-width:100%;border:1px solid var(--border);border-radius:8px;" />
+          <p class="text-muted mb-12" style="font-size:12px;">Saved to Downloads! You can also press &amp; hold the receipt image below.</p>
+          <img src="${dataUrl}" style="max-width:340px;width:100%;border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,0.08);" />
         </div>
-      `, `<button class="btn btn-primary" onclick="Utils.closeModal()">← Back</button>`);
+      `, `
+        <button class="btn btn-outline" onclick="Utils.closeModal()">← Back</button>
+        <a class="btn btn-primary" href="${dataUrl}" download="${Utils.esc(filename)}">⬇ Save Again</a>
+      `);
+    } catch (err) {
+      Utils.toast('Receipt error: ' + err.message, 'error');
     } finally {
       Utils.setLoading(false);
     }
