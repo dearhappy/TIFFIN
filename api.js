@@ -28,7 +28,7 @@ window.API = (function () {
 
   async function call(action, payload = {}, options = {}) {
     if (!isConfigured()) {
-      throw new Error('Backend API URL is not configured in frontend/config.js.');
+      throw new Error('Backend API URL is not configured in frontend/assets/js/config.js.');
     }
     const showLoader = options.silent !== true;
     if (showLoader) Utils.setLoading(true, options.loaderText || 'Syncing...');
