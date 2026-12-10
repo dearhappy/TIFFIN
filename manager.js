@@ -210,8 +210,8 @@ window.ManagerPanel = (function () {
                         ${['Confirmed', 'Preparing', 'Ready'].includes(o.order_status) && o.fulfillment_type === 'Delivery' ? `
                           <button class="btn btn-primary btn-sm" onclick="ManagerPanel.openAssignModal('${o.order_id}')">Assign Delivery</button>
                         ` : ''}
-                        ${o.order_status === 'Ready' && o.fulfillment_type === 'Pickup' ? `
-                          <button class="btn btn-success btn-sm" onclick="ManagerPanel.quickStatus('${o.order_id}', 'Delivered')">Mark Picked Up</button>
+                        ${['Confirmed', 'Preparing', 'Ready', 'Out for Delivery'].includes(o.order_status) ? `
+                          <button class="btn btn-success btn-sm" onclick="ManagerPanel.quickStatus('${o.order_id}', 'Delivered')">✓ Mark Delivered</button>
                         ` : ''}
                         ${!['Delivered', 'Rejected', 'Cancelled'].includes(o.order_status) ? `
                           <button class="btn btn-outline btn-sm" onclick="ManagerPanel.openManageModal('${o.order_id}')">Manage</button>
@@ -348,33 +348,255 @@ window.ManagerPanel = (function () {
     const o = state.orders.find((x) => x.order_id === orderId);
     const b = window.AppState.branding || {};
     if (!o) return;
+    const logoUrl = b.business_logo_url || 'default-logo.svg';
     const rows = (o.items || []).map((it) => `
       <tr>
         <td>${Utils.esc(it.food_name)}</td>
         <td class="text-right">${it.quantity}</td>
         <td class="text-right">${Utils.currency(it.unit_price)}</td>
-        <td class="text-right">${Utils.currency(it.line_total)}</td>
+        <td class="text-right fw-600">${Utils.currency(it.line_total)}</td>
       </tr>
     `).join('');
-    Utils.printHtml(`Receipt - ${o.order_id}`, `
-      <div style="text-align:center;margin-bottom:14px;">
-        <h2>${Utils.esc(b.business_name || 'Tiffin Business')}</h2>
-        <div>${Utils.esc(b.business_address || '')} ${b.contact_number ? '| ' + Utils.esc(b.contact_number) : ''}</div>
+
+    const receiptHtml = `
+      <div id="receipt-print-area" style="background:#FFF;padding:18px;border:1px solid var(--border);border-radius:10px;color:#0F172A;">
+        <div style="text-align:center;border-bottom:2px dashed #CBD5E1;padding-bottom:14px;margin-bottom:14px;">
+          <img src="${Utils.esc(logoUrl)}" alt="Logo" style="width:64px;height:64px;object-fit:contain;border-radius:12px;margin-bottom:8px;" onerror="this.src='default-logo.svg'" />
+          <h2 style="margin:0;font-size:20px;color:${Utils.esc(b.primary_color || '#D95D39')};">${Utils.esc(b.business_name || 'Tiffin Business')}</h2>
+          ${b.business_tagline ? `<div style="font-size:12px;color:#475569;margin-top:2px;">${Utils.esc(b.business_tagline)}</div>` : ''}
+          <div style="font-size:12px;color:#64748B;margin-top:4px;">
+            ${Utils.esc(b.business_address || '')}${b.contact_number ? ` • 📞 ${Utils.esc(b.contact_number)}` : ''}
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;margin-bottom:12px;background:#F8FAFC;padding:10px;border-radius:8px;">
+          <div><strong>Order ID:</strong> ${Utils.esc(o.order_id)}</div>
+          <div><strong>Date:</strong> ${Utils.formatDateTime(o.created_at)}</div>
+          <div><strong>Meal / Slot:</strong> ${Utils.esc(o.meal_type)} (${Utils.esc(o.delivery_slot || 'ASAP')})</div>
+          <div><strong>Status:</strong> ${Utils.esc(o.order_status)}</div>
+          <div style="grid-column:1/-1;"><strong>Customer:</strong> ${Utils.esc(o.customer_name)} (${Utils.esc(o.customer_mobile)})</div>
+          <div style="grid-column:1/-1;"><strong>${Utils.esc(o.fulfillment_type)}:</strong> ${Utils.esc(o.delivery_address)}</div>
+          ${o.special_instructions ? `<div style="grid-column:1/-1;color:#B45309;"><strong>Instructions:</strong> ${Utils.esc(o.special_instructions)}</div>` : ''}
+        </div>
+
+        <table class="data-table" style="margin-bottom:12px;">
+          <thead><tr><th>Item</th><th class="text-right">Qty</th><th class="text-right">Rate</th><th class="text-right">Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+
+        <div style="border-top:2px dashed #CBD5E1;padding-top:10px;font-size:13px;">
+          <div class="flex-between"><span>Item Subtotal</span><span>${Utils.currency(o.subtotal)}</span></div>
+          <div class="flex-between mt-8"><span>Delivery Charge</span><span>${Number(o.delivery_charge) === 0 ? 'FREE' : Utils.currency(o.delivery_charge)}</span></div>
+          ${Number(o.discount_amount) > 0 ? `<div class="flex-between mt-8 text-success"><span>Discount (${Utils.esc(o.discount_code || 'PROMO')})</span><span>−${Utils.currency(o.discount_amount)}</span></div>` : ''}
+          <div class="flex-between mt-8 fw-700" style="font-size:16px;border-top:1px solid #E2E8F0;padding-top:8px;">
+            <span>Grand Total</span>
+            <span style="color:${Utils.esc(b.primary_color || '#D95D39')};">${Utils.currency(o.grand_total)}</span>
+          </div>
+          <div class="flex-between mt-8" style="font-size:12px;color:#475569;">
+            <span>Payment: ${Utils.esc(o.payment_method)}</span>
+            <span>Status: <strong>${Utils.esc(o.payment_status)}</strong></span>
+          </div>
+        </div>
+
+        <div style="text-align:center;margin-top:14px;padding-top:10px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;">
+          ${Utils.esc(b.invoice_footer_text || 'Thank you for ordering with us!')}
+        </div>
       </div>
-      <div><strong>Order ID:</strong> ${Utils.esc(o.order_id)} &nbsp;|&nbsp; <strong>Date:</strong> ${Utils.formatDateTime(o.created_at)}</div>
-      <div><strong>Customer:</strong> ${Utils.esc(o.customer_name)} (${Utils.esc(o.customer_mobile)})</div>
-      <div><strong>Address:</strong> ${Utils.esc(o.delivery_address)} (${Utils.esc(o.meal_type)} • ${Utils.esc(o.delivery_slot)})</div>
-      <table>
-        <thead><tr><th>Item</th><th class="text-right">Qty</th><th class="text-right">Rate</th><th class="text-right">Total</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="text-right">Subtotal: ${Utils.currency(o.subtotal)}</div>
-      <div class="text-right">Delivery: ${Utils.currency(o.delivery_charge)}</div>
-      ${o.discount_amount > 0 ? `<div class="text-right">Discount: -${Utils.currency(o.discount_amount)}</div>` : ''}
-      <div class="text-right" style="font-size:16px;font-weight:700;margin-top:6px;">Grand Total: ${Utils.currency(o.grand_total)}</div>
-      <div class="text-right">Payment: ${Utils.esc(o.payment_method)} (${Utils.esc(o.payment_status)})</div>
-      <div class="footer">${Utils.esc(b.invoice_footer_text || 'Thank you for your order!')}</div>
+    `;
+
+    Utils.openModal(`Order Receipt — ${o.order_id}`, receiptHtml, `
+      <button class="btn btn-outline" onclick="Utils.closeModal()">← Back</button>
+      <button class="btn btn-primary" onclick="ManagerPanel.downloadReceiptHD('${o.order_id}')">⬇ Download HD Image</button>
+      <button class="btn btn-secondary" onclick="ManagerPanel.printReceiptArea()">🖨 Print</button>
     `);
+  }
+
+  function printReceiptArea() {
+    const area = document.getElementById('receipt-print-area');
+    if (!area) return;
+    let printRoot = document.getElementById('__receipt-print-clone');
+    if (!printRoot) {
+      printRoot = document.createElement('div');
+      printRoot.id = '__receipt-print-clone';
+      document.body.appendChild(printRoot);
+    }
+    printRoot.innerHTML = area.outerHTML;
+    const styleId = '__receipt-print-style';
+    if (!document.getElementById(styleId)) {
+      const st = document.createElement('style');
+      st.id = styleId;
+      st.textContent = `@media print { body > *:not(#__receipt-print-clone) { display: none !important; } #__receipt-print-clone { display: block !important; padding: 16px; } } @media screen { #__receipt-print-clone { display: none; } }`;
+      document.head.appendChild(st);
+    }
+    window.print();
+  }
+
+  async function downloadReceiptHD(orderId) {
+    const o = state.orders.find((x) => x.order_id === orderId);
+    const b = window.AppState.branding || {};
+    if (!o) return;
+
+    Utils.setLoading(true, 'Generating HD Receipt...');
+    try {
+      const items = o.items || [];
+      const W = 1200; // Crisp HD width
+      const lineH = 44;
+      const H = 960 + items.length * lineH + (o.special_instructions ? 48 : 0);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // White background
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      // Top brand accent bar
+      const primary = b.primary_color || '#D95D39';
+      ctx.fillStyle = primary;
+      ctx.fillRect(0, 0, W, 18);
+
+      // Load logo safely
+      const logoSrc = b.business_logo_url || 'default-logo.svg';
+      const loadImg = (src) => new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+      let logoImg = await loadImg(logoSrc);
+      if (!logoImg && logoSrc !== 'default-logo.svg') {
+        logoImg = await loadImg('default-logo.svg');
+      }
+
+      let y = 52;
+      if (logoImg) {
+        const size = 110;
+        ctx.drawImage(logoImg, (W - size) / 2, y, size, size);
+        y += size + 24;
+      }
+
+      const drawCentered = (text, font, color, dy) => {
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(text || ''), W / 2, y);
+        y += dy;
+      };
+
+      drawCentered(b.business_name || 'Tiffin Business', 'bold 42px Inter, Arial, sans-serif', primary, 36);
+      if (b.business_tagline) drawCentered(b.business_tagline, '500 22px Inter, Arial, sans-serif', '#475569', 30);
+      const contactLine = [b.business_address, b.contact_number ? 'Ph: ' + b.contact_number : ''].filter(Boolean).join('  •  ');
+      if (contactLine) drawCentered(contactLine, '400 20px Inter, Arial, sans-serif', '#64748B', 32);
+
+      // Dashed divider
+      y += 10;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(60, y); ctx.lineTo(W - 60, y); ctx.stroke();
+      ctx.setLineDash([]);
+      y += 38;
+
+      // Order & Customer Metadata Box
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(60, y - 24, W - 120, o.special_instructions ? 210 : 168);
+      ctx.textAlign = 'left';
+      ctx.font = '600 22px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText(`Order ID: ${o.order_id}`, 84, y + 10);
+      ctx.textAlign = 'right';
+      ctx.fillText(`Date: ${Utils.formatDateTime(o.created_at)}`, W - 84, y + 10);
+
+      y += 42;
+      ctx.textAlign = 'left';
+      ctx.font = '400 22px Inter, Arial, sans-serif';
+      ctx.fillText(`Meal: ${o.meal_type} (${o.delivery_slot || 'ASAP'})`, 84, y + 10);
+      ctx.textAlign = 'right';
+      ctx.fillText(`Status: ${o.order_status}`, W - 84, y + 10);
+
+      y += 42;
+      ctx.textAlign = 'left';
+      ctx.fillText(`Customer: ${o.customer_name} (${o.customer_mobile})`, 84, y + 10);
+      y += 40;
+      const addrText = `${o.fulfillment_type}: ${String(o.delivery_address || '').substring(0, 68)}`;
+      ctx.fillText(addrText, 84, y + 10);
+      if (o.special_instructions) {
+        y += 40;
+        ctx.fillStyle = '#B45309';
+        ctx.fillText(`Note: ${String(o.special_instructions).substring(0, 72)}`, 84, y + 10);
+      }
+
+      y += 64;
+
+      // Items Table Header
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(60, y - 26, W - 120, 44);
+      ctx.fillStyle = '#1E293B';
+      ctx.font = 'bold 22px Inter, Arial, sans-serif';
+      ctx.textAlign = 'left'; ctx.fillText('Item', 80, y + 4);
+      ctx.textAlign = 'right'; ctx.fillText('Qty', 760, y + 4);
+      ctx.fillText('Rate', 930, y + 4);
+      ctx.fillText('Total', W - 80, y + 4);
+      y += 44;
+
+      // Items Rows
+      ctx.font = '400 22px Inter, Arial, sans-serif';
+      items.forEach((it) => {
+        ctx.fillStyle = '#0F172A';
+        ctx.textAlign = 'left'; ctx.fillText(String(it.food_name).substring(0, 38), 80, y);
+        ctx.textAlign = 'right'; ctx.fillText(String(it.quantity), 760, y);
+        ctx.fillText(Utils.currency(it.unit_price), 930, y);
+        ctx.font = 'bold 22px Inter, Arial, sans-serif';
+        ctx.fillText(Utils.currency(it.line_total), W - 80, y);
+        ctx.font = '400 22px Inter, Arial, sans-serif';
+        y += lineH;
+      });
+
+      // Divider
+      y += 8;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(60, y); ctx.lineTo(W - 60, y); ctx.stroke();
+      ctx.setLineDash([]);
+      y += 40;
+
+      const drawTotalRow = (label, val, bold = false, color = '#0F172A') => {
+        ctx.font = (bold ? 'bold 30px' : '400 23px') + ' Inter, Arial, sans-serif';
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left'; ctx.fillText(label, 80, y);
+        ctx.textAlign = 'right'; ctx.fillText(val, W - 80, y);
+        y += (bold ? 44 : 36);
+      };
+
+      drawTotalRow('Item Subtotal', Utils.currency(o.subtotal));
+      drawTotalRow('Delivery Charge', Number(o.delivery_charge) === 0 ? 'FREE' : Utils.currency(o.delivery_charge));
+      if (Number(o.discount_amount) > 0) {
+        drawTotalRow(`Discount (${o.discount_code || 'PROMO'})`, '-' + Utils.currency(o.discount_amount), false, '#16A34A');
+      }
+      y += 6;
+      drawTotalRow('GRAND TOTAL', Utils.currency(o.grand_total), true, primary);
+      drawTotalRow(`Payment: ${o.payment_method}`, `Status: ${o.payment_status}`, false, '#475569');
+
+      // Footer
+      y += 28;
+      drawCentered(b.invoice_footer_text || 'Thank you for ordering with us!', '500 20px Inter, Arial, sans-serif', '#64748B', 30);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `Receipt_${o.order_id}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      Utils.toast('HD Receipt downloaded!', 'success');
+    } catch (err) {
+      Utils.toast('Could not generate HD image: ' + err.message, 'error');
+    } finally {
+      Utils.setLoading(false);
+    }
   }
 
   function renderFeedbackView(el) {
@@ -556,6 +778,6 @@ window.ManagerPanel = (function () {
     render, switchTab, refresh, setFilter, quickStatus,
     openReasonModal, submitReason, openAssignModal, submitAssign,
     openManageModal, saveManageModal, cancelFromModal, printReceipt,
-    openExpenseModal, saveExpense
+    openExpenseModal, saveExpense, printReceiptArea, downloadReceiptHD
   };
 })();
