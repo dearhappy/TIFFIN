@@ -75,13 +75,10 @@ window.ManagerPanel = (function () {
 
   async function refresh(silent = true) {
     try {
-      const [dashRes, notifRes] = await Promise.all([
-        API.call('managerGetDashboard', {}, { silent }),
-        API.call('getNotifications', {}, { silent: true })
-      ]);
+      const dashRes = await API.call('managerGetDashboard', {}, { silent });
       state.orders = dashRes.orders || [];
       state.deliveryStaff = dashRes.delivery_staff || [];
-      state.notifications = notifRes.notifications || [];
+      state.notifications = dashRes.notifications || [];
 
       if (state.tab === 'feedback') {
         const fbRes = await API.call('managerGetFeedback', {}, { silent });
