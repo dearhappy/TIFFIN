@@ -62,7 +62,7 @@ window.App = (function () {
       root.innerHTML = `
         <div class="auth-page"><div class="auth-card">
           <div class="text-center mb-16">
-            <img src="${Utils.esc(b.business_logo_url || 'default-logo.svg')}" class="boot-logo" onerror="this.src='default-logo.svg'" />
+            <img src="${Utils.esc(Utils.normalizeImgUrl(b.business_logo_url) || 'default-logo.svg')}" class="boot-logo" referrerpolicy="no-referrer" onerror="this.src='default-logo.svg'" />
             <h2 class="mt-8">${Utils.esc(b.business_name || 'Tiffin Business')}</h2>
             <p class="text-muted">Manager Login</p>
           </div>

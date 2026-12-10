@@ -6,12 +6,12 @@ window.CustomerPanel = (function () {
 
   async function renderOrderPage(root) {
     const b = window.AppState.branding || {};
-    const logo = b.business_logo_url || 'default-logo.svg';
+    const logo = Utils.normalizeImgUrl(b.business_logo_url) || 'default-logo.svg';
     root.innerHTML = `
       <header class="customer-header">
         <div class="customer-header-inner">
           <div class="brand-lockup">
-            <img src="${Utils.esc(logo)}" class="brand-logo" onerror="this.src='default-logo.svg'" />
+            <img src="${Utils.esc(logo)}" class="brand-logo" referrerpolicy="no-referrer" onerror="this.src='default-logo.svg'" />
             <div>
               <div class="brand-name">${Utils.esc(b.business_name || 'Tiffin Service')}</div>
               <div class="brand-tagline">${Utils.esc(b.business_tagline || '')}</div>
@@ -80,7 +80,7 @@ window.CustomerPanel = (function () {
       const qty = state.cart[it.food_id]?.qty || 0;
       return `
         <article class="food-card">
-          ${it.image_url ? `<img src="${Utils.esc(it.image_url)}" class="food-img" />` : `<div class="food-img">🍱</div>`}
+          ${Utils.normalizeImgUrl(it.image_url) ? `<img src="${Utils.esc(Utils.normalizeImgUrl(it.image_url))}" class="food-img" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'food-img\\'>🍱</div>'" />` : `<div class="food-img">🍱</div>`}
           <div class="food-body">
             <span class="badge ${it.is_veg ? 'badge-veg' : 'badge-nonveg'}" style="align-self:flex-start;">${it.is_veg ? 'VEG' : 'NON-VEG'}</span>
             <h3 class="food-title mt-8">${Utils.esc(it.name)}</h3>

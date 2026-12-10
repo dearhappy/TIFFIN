@@ -172,8 +172,22 @@ window.Utils = (function () {
     setTimeout(() => win.print(), 300);
   }
 
+  function normalizeImgUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    // Google Drive share links -> direct thumbnail endpoint
+    let m = raw.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (!m) m = raw.match(/drive\.google\.com\/(?:open|uc)\?[^#]*id=([a-zA-Z0-9_-]+)/);
+    if (m && m[1]) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`;
+    // Dropbox share links -> raw image
+    if (raw.includes('dropbox.com/')) {
+      return raw.replace(/[?&]dl=0\b/, '?raw=1');
+    }
+    return raw;
+  }
+
   return {
-    esc, currency, formatDateTime, todayYMD, statusBadge,
+    esc, normalizeImgUrl, currency, formatDateTime, todayYMD, statusBadge,
     toast, setLoading, openModal, closeModal, downloadBlob, exportCSV, fileToBase64, printHtml
   };
 })();

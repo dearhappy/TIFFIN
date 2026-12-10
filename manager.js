@@ -482,7 +482,7 @@ window.ManagerPanel = (function () {
         <div class="form-group"><label class="form-label">Name *</label><input type="text" id="mn-name" class="form-control" value="${Utils.esc(m.name || '')}" /></div>
         <div class="form-group"><label class="form-label">Meal *</label><select id="mn-meal" class="form-control">${['Breakfast', 'Lunch', 'Dinner', 'All'].map((x) => `<option ${m.meal_type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">Price *</label><input type="number" id="mn-price" class="form-control" value="${Utils.esc(m.price || '')}" /></div>
-        <div class="form-group"><label class="form-label">Photo URL</label><input type="text" id="mn-img" class="form-control" value="${Utils.esc(m.image_url || '')}" /></div>
+        <div class="form-group"><label class="form-label">Photo URL</label><input type="text" id="mn-img" class="form-control" placeholder="Direct image URL or Google Drive link" value="${Utils.esc(m.image_url || '')}" /><small class="text-muted">Supports direct .jpg/.png links or Google Drive share links ("Anyone with the link").</small></div>
       </div>
       <div class="form-group"><label class="form-label">Description</label><input type="text" id="mn-desc" class="form-control" value="${Utils.esc(m.description || '')}" /></div>
       <div class="flex gap-12">
@@ -502,7 +502,7 @@ window.ManagerPanel = (function () {
         name: document.getElementById('mn-name').value.trim(),
         meal_type: document.getElementById('mn-meal').value,
         price: document.getElementById('mn-price').value,
-        image_url: document.getElementById('mn-img').value.trim(),
+        image_url: Utils.normalizeImgUrl(document.getElementById('mn-img').value),
         description: document.getElementById('mn-desc').value.trim(),
         is_veg: document.getElementById('mn-veg').checked,
         is_available: document.getElementById('mn-avail').checked
